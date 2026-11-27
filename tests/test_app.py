@@ -1,9 +1,16 @@
 """Tests of the Streamlit dashboard (phase 3), run without a browser."""
 
+import base64
+import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
+
+from montecarlo import landscape
+from montecarlo.simulation import run_simulation
+from scenarios import lesson4
 
 APP_FILE = str(Path(__file__).parent.parent / "app.py")
 
@@ -101,3 +108,69 @@ def test_reading_can_be_switched_to_french(app):
     assert "**Demand**" in reading
     for french_term in ("VAN", "coût du capital", "écart-type", "la demande", "le prix"):
         assert french_term not in reading
+
+
+def plotted_scenarios(app):
+    """NPVs of the points drawn in the 3D chart (Plotly stores arrays in base64)."""
+    for chart in app.get("plotly_chart"):
+        for trace in json.loads(chart.proto.spec)["data"]:
+            if trace.get("name") == "Simulated scenarios":
+                z = trace["z"]
+                return np.frombuffer(base64.b64decode(z["bdata"]), dtype=z["dtype"])
+    raise AssertionError("no 3D point cloud in the app")
+
+
+def landscape_values(app):
+    table = app.table[0].value  # the 3D view's table, indexed by statistic
+    return {name: value.replace("\u00a0", " ") for name, value in zip(table.index, table["Value"])}
+
+
+def page_mean(sidebar_rho):
+    """Mean NPV of the main simulation for lesson 4 with the given sidebar rho."""
+    draws = run_simulation(landscape.with_correlation(lesson4.SCENARIO, sidebar_rho), 100_000, 42)
+    return f"{draws['npv'].mean():,.0f} €"
+
+
+def check_landscape(app, rho):
+    """The 3D view shows the full simulation at `rho` and plots 3,000 of its scenarios."""
+    source = landscape.simulate(lesson4.SCENARIO, rho, 100_000, 42)["npv"]
+    shown = landscape_values(app)
+    assert shown["Mean NPV"] == f"{source.mean():,.0f} €"
+    assert shown["Standard deviation"] == f"{source.std(ddof=1):,.0f} €"
+    assert shown["P(NPV < 0)"] == f"{(source < 0).mean():.1%}"
+    assert shown["Iterations"] == "100,000"
+    points = plotted_scenarios(app)
+    assert len(points) == 3_000
+    assert np.isin(points, source.to_numpy()).all()
+    return shown
+
+
+@pytest.mark.parametrize(
+    "sidebar_rho, choice, rho",
+    [(-0.5, "sidebar", -0.5), (-0.5, "independent", 0.0), (-0.3, "sidebar", -0.3), (-0.3, "independent", 0.0)],
+)
+def test_landscape_source_mean_equals_the_mean_shown(app, sidebar_rho, choice, rho):
+    app.sidebar.number_input(key="rho").set_value(sidebar_rho)
+    app.run()
+    app.radio(key="landscape_rho").set_value(choice)
+    app.run()
+    assert not app.exception
+    shown = check_landscape(app, rho)
+    # The rest of the page keeps the sidebar rho, whatever the switch.
+    assert metrics(app)["Mean NPV"] == page_mean(sidebar_rho)
+    if choice == "sidebar":
+        assert shown["Mean NPV"] == metrics(app)["Mean NPV"]
+
+
+def test_landscape_switch_is_hidden_when_the_sidebar_rho_is_zero(app):
+    app.sidebar.number_input(key="rho").set_value(0.0)
+    app.run()
+    assert not app.exception
+    assert all(radio.key != "landscape_rho" for radio in app.radio)
+    assert any("no correlation to compare" in caption.value for caption in app.caption)
+    shown = check_landscape(app, 0.0)
+    assert shown["Mean NPV"] == metrics(app)["Mean NPV"] == "-11,274 €"  # lesson 3
+
+
+def test_landscape_margins_are_labelled_monte_carlo(app):
+    assert "95 % Monte Carlo margin" in app.table[0].value.columns

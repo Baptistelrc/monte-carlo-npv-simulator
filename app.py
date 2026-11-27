@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from montecarlo import distributions, model, stats
+from montecarlo import distributions, landscape, model, stats
 from montecarlo.reading import reading
 from montecarlo.simulation import DEFAULT_SEED, INPUT_NAMES, npv_from_inputs, run_simulation
 from scenarios import lesson2, lesson3, lesson4
@@ -179,8 +179,14 @@ def input_errors(scenario):
 def chart_colors():
     """Chart colours for the light or dark theme (colour-blind safe palette)."""
     if getattr(st.context.theme, "type", "light") == "dark":
-        return {"blue": "#3987e5", "orange": "#d95926", "aqua": "#199e70", "ink": "#c3c2b7"}
-    return {"blue": "#2a78d6", "orange": "#eb6834", "aqua": "#1baf7a", "ink": "#52514e"}
+        return {
+            "blue": "#3987e5", "orange": "#d95926", "aqua": "#199e70", "ink": "#c3c2b7",
+            "neutral": "#7a7974", "surface": "#6b6a64",
+        }
+    return {
+        "blue": "#2a78d6", "orange": "#eb6834", "aqua": "#1baf7a", "ink": "#52514e",
+        "neutral": "#9c9b95", "surface": "#b9b8b0",
+    }
 
 
 def histogram_figure(npvs, base_npv, mean_npv, colors):
@@ -294,6 +300,102 @@ def tornado_figure(table, base_npv, colors):
     return figure
 
 
+def flat_surface(x, y, z, color, name, opacity):
+    """Single-colour surface (used for the NPV = 0 plane and the capacity wall)."""
+    return go.Surface(
+        x=x, y=y, z=z, colorscale=[[0, color], [1, color]], showscale=False,
+        opacity=opacity, name=name, showlegend=True, hoverinfo="skip",
+    )
+
+
+def landscape_figure(points, scenario, base_inputs, colors):
+    """3D view: NPV surface, NPV = 0 plane, capacity wall and simulated scenarios."""
+    capacity = scenario.get("capacity")
+    prices = landscape.axis_values(points["price"].min(), points["price"].max())
+    volumes = landscape.axis_values(
+        points["volume"].min(), max(points["demand"].max(), capacity or 0)
+    )
+    surface = landscape.npv_surface(scenario, base_inputs, prices, volumes)
+    low = min(surface.min(), points["npv"].min())
+    high = max(surface.max(), points["npv"].max())
+    corners = ([prices[0], prices[-1]], [prices[0], prices[-1]])
+
+    figure = go.Figure()
+    figure.add_trace(
+        go.Surface(
+            x=prices, y=volumes, z=surface,
+            colorscale=[[0, colors["surface"]], [1, colors["surface"]]], showscale=False,
+            opacity=0.5, name="NPV, costs at base case", showlegend=True,
+            hovertemplate="Price %{x:.2f} €<br>Volume %{y:,.0f}<br>NPV %{z:,.0f} €"
+            "<extra>Costs at base case</extra>",
+        )
+    )
+    figure.add_trace(
+        flat_surface(
+            x=corners, y=([volumes[0]] * 2, [volumes[-1]] * 2), z=np.zeros((2, 2)),
+            color=colors["ink"], name="NPV = 0", opacity=0.25,
+        )
+    )
+    break_even_prices, break_even_volumes = landscape.break_even_curve(
+        scenario, base_inputs, prices, volumes
+    )
+    # Drawn 0.5 % of the axis height above the NPV = 0 plane, for display only:
+    # exactly on the plane, the two surfaces hide it in places.
+    lift = 0.005 * (high - low)
+    figure.add_trace(
+        go.Scatter3d(
+            x=break_even_prices, y=break_even_volumes, z=np.full(len(break_even_prices), lift),
+            mode="lines", line=dict(color=colors["ink"], width=12), name="Break-even (NPV = 0)",
+            hovertemplate="Break-even price %{x:.2f} € at volume %{y:,.0f}<extra></extra>",
+        )
+    )
+    if capacity is not None:
+        figure.add_trace(
+            flat_surface(
+                x=corners, y=([capacity] * 2, [capacity] * 2), z=([low] * 2, [high] * 2),
+                color=colors["aqua"], name=f"Capacity cap: volume sold ≤ {capacity:,.0f} units", opacity=0.3,
+            )
+        )
+    figure.add_trace(
+        go.Scatter3d(
+            x=points["price"], y=points["volume"], z=points["npv"],
+            mode="markers", name="Simulated scenarios",
+            marker=dict(
+                size=3, opacity=0.55, color=points["variable_cost"],
+                cmid=base_inputs["variable_cost"],
+                colorscale=[[0, colors["blue"]], [0.5, colors["neutral"]], [1, colors["orange"]]],
+                colorbar=dict(
+                    title=dict(text="Variable cost (€ / unit)", side="top"), orientation="h",
+                    thickness=12, len=0.6, y=-0.02, yanchor="top",
+                ),
+            ),
+            customdata=points["variable_cost"],
+            hovertemplate="Price %{x:.2f} €<br>Volume %{y:,.0f}<br>Variable cost "
+            "%{customdata:.2f} €<br>NPV %{z:,.0f} €<extra>Scenario</extra>",
+        )
+    )
+    figure.update_layout(
+        scene=dict(
+            xaxis=dict(title="Price (€ / unit)"),
+            yaxis=dict(title="Volume sold (units / year)", tickformat=",.0f"),
+            # Short tick labels (−200k, 400k) so they are never cut at the edge.
+            zaxis=dict(title=dict(text="NPV (€)", font=dict(size=14)), tickformat="~s"),
+            # Camera far enough and a flatter box so every axis label stays in the frame.
+            aspectmode="manual",
+            aspectratio=dict(x=1, y=1, z=0.75),
+            # The whole camera moves by (−0.07, −0.07, 0): the box shifts right in the
+            # frame, leaving room on the left for the vertical axis title.
+            camera=dict(
+                eye=dict(x=1.83, y=-1.97, z=0.8), center=dict(x=-0.07, y=-0.07, z=0)
+            ),
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0),
+        margin=dict(l=0, r=0, t=30, b=70),
+        height=560,
+    )
+    return figure
+
+
 # ------------------------------------------------------- tables and text
 
 
@@ -316,6 +418,72 @@ def statistics_table(summary, npvs, base_npv):
         ("Iterations", f"{summary['n']:,}", ""),
     ]
     return pd.DataFrame(rows, columns=["Statistic", "Value", "95 % margin of error"])
+
+
+def landscape_table(summary, n_plotted):
+    """Statistics of the landscape simulation (all scenarios, not only the plotted ones)."""
+    mean_margin = stats.margin_95(summary["se_mean"])
+    prob_margin = stats.margin_95(summary["se_prob_negative"])
+    space = " "  # non-breaking space: "119,262 €" never wraps before the €
+    rows = [
+        ("Mean NPV", f"{summary['mean']:,.0f}{space}€", f"±{space}{mean_margin:,.0f}{space}€"),
+        ("Standard deviation", f"{summary['sd']:,.0f}{space}€", ""),
+        ("P(NPV < 0)", f"{summary['prob_negative']:.1%}", f"±{space}{prob_margin * 100:.1f}{space}pt"),
+        ("Iterations", f"{summary['n']:,}", ""),
+        ("Points plotted", f"{n_plotted:,}", ""),
+    ]
+    table = pd.DataFrame(rows, columns=["Statistic", "Value", "95 % Monte Carlo margin"])
+    return table.set_index("Statistic")
+
+
+@st.cache_data(show_spinner=False)
+def landscape_draws(scenario, rho, n_iterations, seed):
+    """Cached simulation of the landscape: one cache entry per value of rho."""
+    return landscape.simulate(scenario, rho, n_iterations, seed)
+
+
+def landscape_section(scenario, base_inputs, n_iterations, seed, colors):
+    st.subheader("NPV landscape (3D)")
+    sidebar_rho = scenario["correlations"][("price", "demand")]
+    rho = 0.0
+    if sidebar_rho == 0:
+        st.caption(
+            "The sidebar ρ is 0: price and demand are independent, so there is no "
+            "correlation to compare with ρ = 0. Set ρ in the sidebar to compare."
+        )
+    else:
+        sidebar_label = f"ρ = {sidebar_rho:.2f} (sidebar)".replace("-", "−")
+        choice = st.radio(
+            "Price–demand correlation in this view",
+            ["sidebar", "independent"],
+            format_func={"sidebar": sidebar_label, "independent": "ρ = 0 (independent)"}.get,
+            key="landscape_rho",
+            horizontal=True,
+        )
+        if choice == "sidebar":
+            rho = sidebar_rho
+    draws = landscape_draws(scenario, rho, n_iterations, seed)
+    points = landscape.subsample(draws, seed=seed)
+    summary = stats.summarize(draws["npv"])  # full simulation, not the plotted points
+
+    left, right = st.columns([3, 2])
+    with left:
+        st.plotly_chart(landscape_figure(points, scenario, base_inputs, colors), width="stretch")
+    with right:
+        st.table(landscape_table(summary, len(points)))  # static table: headers wrap
+        st.caption(
+            "Computed on all simulated scenarios. The correlation describes how price and "
+            "demand move together; it is not a sensitivity."
+        )
+    st.caption(
+        f"Grey surface: deterministic NPV with variable cost ({base_inputs['variable_cost']:,.2f} €) "
+        f"and fixed costs ({base_inputs['fixed_costs']:,.0f} €) at their base case value. "
+        "Each point is one simulated scenario at its actual NPV: blue points have a variable "
+        "cost below the base case, which lifts them above the surface (when fixed costs are "
+        "constant); orange points the opposite. Thick line: break-even, where the surface "
+        "crosses NPV = 0. This view uses the sidebar scenario; the switch above can only "
+        "replace its ρ by 0."
+    )
 
 
 # ------------------------------------------------------------------- page
@@ -382,6 +550,8 @@ def main():
                 "NPV when one input moves from its P10 to its P90, the others staying at "
                 "their base case value. This is a sensitivity, not a correlation."
             )
+
+    landscape_section(scenario, base_inputs, n_iterations, seed, colors)
 
     st.session_state.setdefault("reading_language", "EN")
     language = st.radio("Language of the reading", ["EN", "FR"], key="reading_language", horizontal=True)
