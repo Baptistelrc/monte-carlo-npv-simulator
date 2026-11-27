@@ -24,6 +24,12 @@ validated it against our spreadsheet.
 - Correlates price and demand (Gaussian copula).
 - Reports every simulated statistic with its margin of error.
 - Ranks the inputs by their effect on the NPV (tornado chart).
+- Draws an NPV landscape in 3D: the NPV surface against price and volume, the
+  break-even line, the capacity cap and 3,000 simulated scenarios, with a
+  switch to compare the price–demand correlation with ρ = 0.
+- Shows the Monte Carlo convergence, animated: the running mean NPV and its
+  95 % band as the number of scenarios grows, the NPV histogram of the first n
+  scenarios, and the analytical mean when one exists (lessons 2 and 3).
 - Writes a short reading of the results, in English or French.
 - Exports the simulated draws as a CSV file.
 

@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
-from montecarlo import distributions, landscape, model, stats
+from montecarlo import convergence, distributions, landscape, model, stats
 from montecarlo.reading import reading
 from montecarlo.simulation import DEFAULT_SEED, INPUT_NAMES, npv_from_inputs, run_simulation
 from scenarios import lesson2, lesson3, lesson4
@@ -181,11 +182,11 @@ def chart_colors():
     if getattr(st.context.theme, "type", "light") == "dark":
         return {
             "blue": "#3987e5", "orange": "#d95926", "aqua": "#199e70", "ink": "#c3c2b7",
-            "neutral": "#7a7974", "surface": "#6b6a64",
+            "neutral": "#7a7974", "surface": "#6b6a64", "band": "rgba(57, 135, 229, 0.28)",
         }
     return {
         "blue": "#2a78d6", "orange": "#eb6834", "aqua": "#1baf7a", "ink": "#52514e",
-        "neutral": "#9c9b95", "surface": "#b9b8b0",
+        "neutral": "#9c9b95", "surface": "#b9b8b0", "band": "rgba(42, 120, 214, 0.22)",
     }
 
 
@@ -296,6 +297,105 @@ def tornado_figure(table, base_npv, colors):
         legend=dict(orientation="h", yanchor="bottom", y=1.1, x=0),
         margin=dict(l=10, r=10, t=60, b=10),
         height=140 + 60 * len(table),
+    )
+    return figure
+
+
+def convergence_traces(n, line_n, mean, margin, edges, densities, exact_mean, colors):
+    """Traces of one animation frame: the first n scenarios.
+
+    Left: running mean and 95 % band up to n. Right: density of the first n
+    NPVs (counts per bin only, never the points). Every frame has the same
+    traces in the same order.
+    """
+    shown = line_n[line_n <= n]
+    rows = shown - 1  # position of "first n scenarios" in the running arrays
+    left, right = dict(xaxis="x", yaxis="y"), dict(xaxis="x2", yaxis="y2")
+    traces = [
+        go.Scatter(x=shown, y=mean[rows] - margin[rows], mode="lines", line=dict(width=0),
+                   showlegend=False, hoverinfo="skip", **left),
+        go.Scatter(x=shown, y=mean[rows] + margin[rows], mode="lines", line=dict(width=0),
+                   fill="tonexty", fillcolor=colors["band"], hoverinfo="skip",
+                   name="95 % band: mean ± 1.96 × SD / √n", **left),
+        go.Scatter(x=shown, y=mean[rows], mode="lines", line=dict(color=colors["blue"], width=2),
+                   name="Running mean NPV", customdata=margin[rows],
+                   hovertemplate="n = %{x:,}<br>Mean NPV %{y:,.0f} € ± %{customdata:,.0f} €"
+                   "<extra></extra>", **left),
+    ]
+    if exact_mean is not None:
+        traces.append(
+            go.Scatter(x=[line_n[0], line_n[-1]], y=[exact_mean, exact_mean], mode="lines",
+                       line=dict(color=colors["orange"], width=2, dash="dash"),
+                       name=f"Analytical mean NPV: {exact_mean:,.0f} €",
+                       hoverinfo="skip", **left)
+        )
+    widths = np.diff(edges)
+    traces.append(
+        go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=densities[n], width=0.92 * widths,
+               marker_color=colors["blue"], showlegend=False, name="Density",
+               customdata=densities[n] * widths,
+               hovertemplate="NPV %{x:,.0f} €<br>%{customdata:.1%} of the first n scenarios"
+               "<extra></extra>", **right)
+    )
+    traces.append(
+        go.Scatter(x=[edges[-1]], y=[max(max(d) for d in densities.values()) * 1.08],
+                   mode="text", text=[f"n = {n:,}"], textposition="bottom left",
+                   textfont=dict(color=colors["ink"], size=13), showlegend=False,
+                   hoverinfo="skip", **right)
+    )
+    return traces
+
+
+def convergence_figure(npvs, exact_mean, colors):
+    """Animated convergence of the mean NPV, with the histogram of the first n scenarios."""
+    n_total = len(npvs)
+    mean, margin = convergence.running_mean_and_margin(npvs)
+    frame_n = convergence.log_grid(n_total, convergence.FRAMES)
+    line_n = np.union1d(convergence.log_grid(n_total, convergence.LINE_POINTS), frame_n)
+    edges = convergence.histogram_edges(npvs)
+    densities = {n: convergence.density(npvs[:n], edges) for n in frame_n}
+
+    def traces(n):
+        return convergence_traces(n, line_n, mean, margin, edges, densities, exact_mean, colors)
+
+    figure = make_subplots(
+        rows=1, cols=2, column_widths=[0.6, 0.4], horizontal_spacing=0.09,
+        subplot_titles=("Running mean NPV of the first n scenarios",
+                        "NPV density of the first n scenarios"),
+    )
+    figure.add_traces(traces(n_total))  # the page opens on the last frame
+    figure.frames = [go.Frame(data=traces(n), name=str(n)) for n in frame_n]
+
+    rows = line_n - 1
+    lows = [(mean[rows] - margin[rows]).min()] + ([exact_mean] if exact_mean is not None else [])
+    highs = [(mean[rows] + margin[rows]).max()] + ([exact_mean] if exact_mean is not None else [])
+    padding = 0.05 * (max(highs) - min(lows))
+    powers = [10**k for k in range(2, 7) if line_n[0] <= 10**k <= n_total]
+    top_density = max(max(d) for d in densities.values()) * 1.12
+    figure.update_layout(
+        xaxis=dict(type="log", range=[np.log10(line_n[0]), np.log10(n_total)],
+                   tickvals=powers, ticktext=[f"{p:,}" for p in powers],
+                   title="Number of scenarios n (log scale)"),
+        yaxis=dict(title="Mean NPV (€)", tickformat=",.0f",
+                   range=[min(lows) - padding, max(highs) + padding]),
+        xaxis2=dict(title="NPV (€)", tickformat="~s", range=[edges[0], edges[-1]]),
+        yaxis2=dict(title="Density (area = 1)", showticklabels=False, range=[0, top_density]),
+        updatemenus=[
+            dict(
+                type="buttons", showactive=False, x=0, xanchor="left", y=1.14, yanchor="bottom",
+                buttons=[
+                    dict(
+                        label="▶ Play", method="animate",
+                        args=[[str(n) for n in frame_n],
+                              dict(frame=dict(duration=120, redraw=True),
+                                   transition=dict(duration=0), mode="immediate")],
+                    )
+                ],
+            )
+        ],
+        legend=dict(orientation="h", yanchor="top", y=-0.2, x=0),
+        margin=dict(l=10, r=10, t=80, b=10),
+        height=500,
     )
     return figure
 
@@ -442,6 +542,42 @@ def landscape_draws(scenario, rho, n_iterations, seed):
     return landscape.simulate(scenario, rho, n_iterations, seed)
 
 
+def convergence_section(draws, scenario, colors):
+    """Convergence of the page's own simulation (sidebar scenario, rho included)."""
+    st.subheader("Monte Carlo convergence")
+    npvs = draws["npv"].to_numpy()  # in the order of the draws
+    exact_mean = convergence.documented_exact_mean(scenario, LESSONS.values())
+    st.plotly_chart(convergence_figure(npvs, exact_mean, colors), width="stretch")
+
+    _, margin = convergence.running_mean_and_margin(npvs)
+    n_total = len(npvs)
+    margin_1000, margin_final = margin[999], margin[-1]
+    sd_1000, sd_final = margin_1000 * np.sqrt(1_000) / stats.Z_95, margin_final * np.sqrt(n_total) / stats.Z_95
+    if margin_final == 0:  # every input constant
+        st.markdown("Every scenario gives the same NPV: the 95 % Monte Carlo margin is 0 for any n.")
+    else:
+        st.markdown(
+            f"With 1,000 scenarios, the 95 % Monte Carlo margin on the mean NPV is "
+            f"**± {margin_1000:,.0f} €**; with all {n_total:,} scenarios it is "
+            f"**± {margin_final:,.0f} €**, {margin_1000 / margin_final:.2f} times narrower. "
+            f"Compare with √({n_total:,} / 1,000) = {np.sqrt(n_total / 1_000):.2f}: the margin "
+            f"shrinks like 1/√n. The gap between the two ratios comes from the SD, estimated at "
+            f"{sd_1000:,.0f} € on the first 1,000 scenarios and {sd_final:,.0f} € on all of them."
+        )
+    reference = (
+        "Dashed line: the analytical (exact) mean NPV of this configuration, which the "
+        "running mean should approach."
+        if exact_mean is not None
+        else "No analytical mean is available for this configuration, so no reference line "
+        "is drawn."
+    )
+    st.caption(
+        "Scenarios are taken in the order they were drawn. Band: running mean ± 1.96 × SD / √n, "
+        "SD with ddof = 1. Right: density of the NPV of the first n scenarios, with fixed bins "
+        f"and a fixed scale. {reference} Press Play to grow n from 100."
+    )
+
+
 def landscape_section(scenario, base_inputs, n_iterations, seed, colors):
     st.subheader("NPV landscape (3D)")
     sidebar_rho = scenario["correlations"][("price", "demand")]
@@ -552,6 +688,7 @@ def main():
             )
 
     landscape_section(scenario, base_inputs, n_iterations, seed, colors)
+    convergence_section(draws, scenario, colors)
 
     st.session_state.setdefault("reading_language", "EN")
     language = st.radio("Language of the reading", ["EN", "FR"], key="reading_language", horizontal=True)

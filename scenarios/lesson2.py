@@ -1,5 +1,7 @@
 """Lesson 2: independent normal distributions, no capacity limit."""
 
+from montecarlo import model
+
 SCENARIO = {
     "name": "Lesson 2 - independent normals",
     "inputs": {
@@ -14,6 +16,11 @@ SCENARIO = {
     "discount_rate": 0.10,
     "years": 5,
 }
+
+# Exact mean NPV, documented in docs/validation.md (theory checks): the model
+# is linear in each input and the inputs are independent, so the mean NPV is
+# the base case NPV (33,973.09 EUR).
+EXACT_MEAN_NPV = float(model.npv(**model.BASE_CASE))
 
 # Results of our Excel model (5,000 iterations), rounded as in our notes.
 EXCEL_NOTES = {

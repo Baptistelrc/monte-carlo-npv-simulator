@@ -66,3 +66,9 @@ def test_mean_npv_converges_to_the_analytical_value(lesson, seed):
     # 3 standard errors: about 600 EUR (lesson 2) and 440 EUR (lesson 3).
     tolerance = 3 * summary["se_mean"]
     assert summary["mean"] == pytest.approx(exact, abs=tolerance)
+
+
+def test_exact_means_shown_by_the_dashboard_are_the_analytical_values():
+    # The convergence view draws these values; they must be the analytical means.
+    assert lesson2.EXACT_MEAN_NPV == pytest.approx(analytical_mean_npv(lesson2.SCENARIO), abs=0.005)
+    assert lesson3.EXACT_MEAN_NPV == pytest.approx(analytical_mean_npv(lesson3.SCENARIO), abs=0.005)

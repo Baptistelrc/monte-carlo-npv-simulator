@@ -21,6 +21,13 @@ SCENARIO = {
     "years": 5,
 }
 
+# Exact (analytical) mean NPV, documented in README.md and docs/methodology.md
+# and computed in tests/test_convergence.py: the inputs are independent, so the
+# mean NPV is the NPV of the mean inputs, with the PERT mean of the price
+# (49.333 EUR) and the exact mean of min(demand, capacity) for a normal demand
+# (14,936.4 units). Checked to the cent by tests/test_convergence.py.
+EXACT_MEAN_NPV = -12_134.19
+
 # Results of our Excel model (5,000 iterations), rounded as in our notes.
 EXCEL_NOTES = {
     "mean": -13_000,

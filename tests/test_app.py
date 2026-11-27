@@ -174,3 +174,89 @@ def test_landscape_switch_is_hidden_when_the_sidebar_rho_is_zero(app):
 
 def test_landscape_margins_are_labelled_monte_carlo(app):
     assert "95 % Monte Carlo margin" in app.table[0].value.columns
+
+
+def decode(values):
+    """Plotly array (plain list or base64 'bdata') -> NumPy array."""
+    if isinstance(values, dict):
+        return np.frombuffer(base64.b64decode(values["bdata"]), dtype=values["dtype"])
+    return np.asarray(values, dtype=float)
+
+
+def convergence_spec(app):
+    """Figure of the convergence view (identified by its subplot title)."""
+    for chart in app.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        titles = [a.get("text", "") for a in spec["layout"].get("annotations", [])]
+        if "Running mean NPV of the first n scenarios" in titles:
+            return spec
+    raise AssertionError("no convergence chart in the app")
+
+
+def named(traces, name_start):
+    return [t for t in traces if t.get("name", "").startswith(name_start)]
+
+
+def test_convergence_ends_on_the_kpi_mean_and_the_3d_view_margin(app):
+    spec = convergence_spec(app)
+    line = named(spec["data"], "Running mean NPV")[0]
+    assert decode(line["x"])[-1] == 100_000  # the page opens on the last frame
+    final_mean, final_margin = decode(line["y"])[-1], decode(line["customdata"])[-1]
+    assert f"{final_mean:,.0f} €" == metrics(app)["Mean NPV"]
+    margin_3d = app.table[0].value.loc["Mean NPV", "95 % Monte Carlo margin"]
+    assert f"± {final_margin:,.0f} €" == margin_3d.replace(" ", " ")
+
+
+def test_convergence_frames_and_histograms(app):
+    spec = convergence_spec(app)
+    frames = spec["frames"]
+    sizes = [int(frame["name"]) for frame in frames]
+    assert 35 <= len(frames) <= 40 and sizes[0] == 100 and sizes[-1] == 100_000
+    npvs = run_simulation(lesson4.SCENARIO, 100_000, 42)["npv"].to_numpy()
+    edges = np.linspace(npvs.min(), npvs.max(), 41)
+    for frame in frames:
+        bars = next(t for t in frame["data"] if t["type"] == "bar")
+        heights, centers = decode(bars["y"]), decode(bars["x"])
+        assert np.sum(heights) * (centers[1] - centers[0]) == pytest.approx(1.0)  # area 1
+        label = next(t for t in frame["data"] if t.get("mode") == "text")["text"][0]
+        assert label == f"n = {int(frame['name']):,}"
+    # The last histogram counts every scenario of the page's simulation.
+    last_bars = next(t for t in frames[-1]["data"] if t["type"] == "bar")
+    counts, _ = np.histogram(npvs, bins=edges)
+    assert decode(last_bars["y"]) == pytest.approx(counts / (len(npvs) * np.diff(edges)))
+    play = spec["layout"]["updatemenus"][0]["buttons"][0]
+    assert play["label"] == "▶ Play" and play["method"] == "animate"
+
+
+@pytest.mark.parametrize(
+    "lesson, exact_mean", [("Lesson 2", 33_973.09), ("Lesson 3", -12_134.19), ("Lesson 4", None)]
+)
+def test_exact_line_only_for_a_documented_configuration(app, lesson, exact_mean):
+    click_lesson(app, lesson)
+    exact = named(convergence_spec(app)["data"], "Analytical mean NPV")
+    assert bool(exact) == (exact_mean is not None)
+    if exact_mean is not None:
+        assert decode(exact[0]["y"]) == pytest.approx([exact_mean, exact_mean], abs=0.01)
+    caption = next(c.value for c in app.caption if "Press Play to grow n" in c.value)
+    assert "docs/" not in caption  # worded for the user, not for the repository
+    assert ("No analytical mean is available" in caption) == (exact_mean is None)
+
+
+@pytest.mark.parametrize("lesson, key, value", [("Lesson 2", "demand_sd", 2_000.0), ("Lesson 3", "price_max", 53.0)])
+def test_exact_line_disappears_when_the_lesson_is_changed(app, lesson, key, value):
+    click_lesson(app, lesson)
+    app.sidebar.number_input(key=key).set_value(value)
+    app.run()
+    assert not named(convergence_spec(app)["data"], "Analytical mean NPV")
+    assert any("No analytical mean is available" in caption.value for caption in app.caption)
+
+
+def test_convergence_sentence_is_computed_live(app):
+    sentence = next(m.value for m in app.markdown if "With 1,000 scenarios" in m.value)
+    npvs = run_simulation(lesson4.SCENARIO, 100_000, 42)["npv"].to_numpy()
+    margin_1000 = 1.96 * np.std(npvs[:1_000], ddof=1) / np.sqrt(1_000)
+    margin_all = 1.96 * np.std(npvs, ddof=1) / np.sqrt(100_000)
+    assert f"± {margin_1000:,.0f} €" in sentence
+    assert f"± {margin_all:,.0f} €" in sentence
+    assert f"{margin_1000 / margin_all:.2f} times narrower" in sentence
+    assert "√(100,000 / 1,000) = 10.00" in sentence
