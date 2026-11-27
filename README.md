@@ -129,7 +129,7 @@ alone moves to its P90 (16,922 units).
   predicts. See [docs/validation.md](docs/validation.md).
 - With 1,000,000 iterations and three seeds, the mean NPV converges to its
   exact analytical value (33,973.09 € for lesson 2, −12,134 € for lesson 3).
-- 79 automated tests cover the model, the distributions, the correlation, the
+- 110 automated tests cover the model, the distributions, the correlation, the
   statistics and the dashboard.
 
 ## How to run it

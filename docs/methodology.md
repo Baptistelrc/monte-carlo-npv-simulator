@@ -265,7 +265,7 @@ Autres limites :
 - **Convergence** : avec 1 000 000 d'itérations et trois seeds, la mean NPV
   converge vers sa valeur analytique exacte (33 973,09 € en leçon 2,
   −12 134 € en leçon 3), à moins de 2 SE.
-- **Tests automatiques** : 79 tests, dont ρ = 0 qui redonne exactement la
+- **Tests automatiques** : 110 tests, dont ρ = 0 qui redonne exactement la
   leçon 3, le volume jamais au-dessus de la capacité, les tirages PERT dans
   [min, max] et la corrélation mesurée proche de ρ.
 

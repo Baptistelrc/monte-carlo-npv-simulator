@@ -54,7 +54,7 @@ def test_analytical_mean_of_lesson_3():
     scenario = lesson3.SCENARIO
     assert distributions.from_spec(scenario["inputs"]["price"]).mean() == pytest.approx(49.333, abs=0.001)
     assert expected_volume_sold(15_000, 1_500, 17_000) == pytest.approx(14_936.4, abs=0.1)
-    assert analytical_mean_npv(scenario) == pytest.approx(-12_137, abs=5)
+    assert analytical_mean_npv(scenario) == pytest.approx(-12_134.19, abs=0.01)
 
 
 @pytest.mark.parametrize("lesson", [lesson2, lesson3], ids=["lesson2", "lesson3"])

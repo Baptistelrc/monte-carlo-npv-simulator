@@ -159,7 +159,7 @@ between Python and Excel.
 | Check | Theory | Python | 95 % margin |
 | --- | ---: | ---: | ---: |
 | Lesson 2 mean NPV ≈ base case (linear model, independent inputs) | {base_case_npv:,.0f} € | {mean2:,.0f} € | ± {Z_95 * se2:,.0f} € |
-| Lesson 3 mean NPV ≈ base case − 37,900 − 4,600 − 3,500 | ≈ −12,000 € | {mean3:,.0f} € | ± {Z_95 * se3:,.0f} € |
+| Lesson 3 mean NPV ≈ base case − 37,900 − 4,600 − 3,500 | {lesson3.EXACT_MEAN_NPV:,.0f} € | {mean3:,.0f} € | ± {Z_95 * se3:,.0f} € |
 | Lesson 4 mean − lesson 3 mean ≈ ρ·σ_price·σ_demand × annuity factor | ≈ −4,000 € | {mean4 - mean3:,.0f} € | same random numbers in both runs |
 | Lesson 4 standard deviation lower than lesson 3 (natural hedge) | lower | {sd4:,.0f} € vs {sd3:,.0f} € | |
 | Lesson 4 measured price–demand correlation ≈ ρ = −0.5 | ≈ −0.5 | {measured_rho:.3f} | |
