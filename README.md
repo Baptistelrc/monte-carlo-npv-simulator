@@ -9,9 +9,8 @@ single net present value (NPV), it simulates thousands of scenarios and shows
 the whole distribution of the NPV: its mean, its dispersion, and the
 probability that the project does not cover its cost of capital.
 
-We are two finance students (bachelor in Finance & Management Control). We
-first built the model by hand in Excel, then specified this Python version and
-validated it against our spreadsheet.
+I first built the model by hand in Excel, then specified this Python version and
+validated it against my spreadsheet.
 
 ![Dashboard](docs/screenshot.png)
 
@@ -52,7 +51,7 @@ single NPV figure is not enough.
 NPV = −Investment + annual cash flow × annuity factor. One draw of the inputs
 applies to the 5 years, and all scenarios are computed at once.
 
-**Three steps of realism**, the same as in our Excel model:
+**Three steps of realism**, the same as in my Excel model:
 
 | Step | Price | Demand | Variable cost | Other |
 | --- | --- | --- | --- | --- |
@@ -83,7 +82,7 @@ Python, 100,000 iterations, seed 42. The 95 % margin is ± 1,252 €, ± 914 €
 | P95 | 381,506 € | 232,399 € | 185,686 € |
 | P(NPV < 0) | 44.7 % | 53.1 % | 55.5 % |
 
-How we read them:
+How I read them:
 
 - **Lesson 2.** The mean NPV equals the base case within the margin of error
   (inputs are independent and centred on the base case), but the NPV is
@@ -175,7 +174,7 @@ tests/                    automated tests
 validate.py               Python vs Excel comparison
 docs/validation.md        comparison tables
 docs/methodology.md       method, choices and limits (in French)
-excel/                    our original Excel model
+excel/                    my original Excel model
 conda/environment.yml     conda environment for local development
 requirements.txt          pinned versions, used by Streamlit Community Cloud
 ```
@@ -221,9 +220,9 @@ take priority over `requirements.txt`.
 
 ## How this project was built
 
-We designed the model, chose the assumptions and built the reference
-spreadsheet ourselves. The Python code was written with
-[Claude Code](https://claude.com/claude-code), phase by phase, under our
-specification; we validated each phase against our Excel model and the theory
-before moving on. We do not present the code as hand-written by us: our work is
+I designed the model, chose the assumptions and built the reference
+spreadsheet myself. The Python code was written with
+[Claude Code](https://claude.com/claude-code), phase by phase, under my
+specification; I validated each phase against my Excel model and the theory
+before moving on. I do not present the code as hand-written by me: my work is
 the financial model, the specification and the validation.

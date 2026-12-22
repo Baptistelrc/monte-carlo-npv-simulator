@@ -284,7 +284,7 @@ Autres limites :
 
 ## 12. Comment l'outil a été construit
 
-Nous avons conçu le modèle, choisi les hypothèses et construit le classeur Excel
+J'ai conçu le modèle, choisi les hypothèses et construit moi-même le classeur Excel
 de référence. Le code Python a été écrit avec Claude Code, phase par phase, selon
-notre spécification ; nous avons validé chaque phase contre notre Excel et contre
+ma spécification ; j'ai validé chaque phase contre mon Excel et contre
 la théorie avant de passer à la suivante.

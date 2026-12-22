@@ -22,7 +22,7 @@ SCENARIO = {
 # the base case NPV (33,973.09 EUR).
 EXACT_MEAN_NPV = float(model.npv(**model.BASE_CASE))
 
-# Results of our Excel model (5,000 iterations), rounded as in our notes.
+# Results of my Excel model (5,000 iterations), rounded as in my notes.
 EXCEL_NOTES = {
     "mean": 35_000,
     "sd": 201_000,

@@ -1,6 +1,6 @@
 """Short written reading of the simulation results, in English or French.
 
-The wording follows our finance rules: a negative NPV means the project does
+The wording follows my finance rules: a negative NPV means the project does
 not cover its cost of capital; gaps are given in euros, never in percent;
 every simulated statistic comes with its margin of error; mean and dispersion
 are explained separately; sensitivity is not correlation.

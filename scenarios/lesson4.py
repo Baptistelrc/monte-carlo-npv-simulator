@@ -8,7 +8,7 @@ SCENARIO = {
     "correlations": {("price", "demand"): -0.5},
 }
 
-# Results of our Excel model (5,000 iterations), rounded as in our notes.
+# Results of my Excel model (5,000 iterations), rounded as in my notes.
 EXCEL_NOTES = {
     "mean": -16_700,
     "sd": 117_000,
